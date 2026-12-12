@@ -1,1 +1,1990 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>e-Syllabus Tracker – Smart Teaching Progress</title>
+    
+    <!-- Sokongan PWA / Mod Aplikasi Penuh untuk iOS (Safari) & Android (Chrome) -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="e-Syllabus">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="description" content="Sistem Pemantauan Kemajuan Silibus Pintar bagi Pensyarah Kursus (iOS & Android Friendly)">
 
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Font Inter & FontAwesome Icons -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    
+    <!-- Chart.js untuk Graf Perbandingan -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+            overscroll-behavior-y: none;
+        }
+        /* Halang iOS Safari daripada auto-zoom bila menekan kotak input */
+        @supports (-webkit-touch-callout: none) {
+            input, select, textarea {
+                font-size: 16px !important;
+            }
+        }
+        /* Sembunyikan scrollbar untuk tatalan pil minggu */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        /* Pelarasan kawasan selamat (Safe Area) khusus untuk iPhone X ke atas & Android moden */
+        .header-safe {
+            padding-top: max(1rem, env(safe-area-inset-top));
+        }
+        .bottom-nav-safe {
+            padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+        }
+        .main-bottom-space {
+            padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+        }
+        /* Animasi Toast */
+        @keyframes slideDownFade {
+            from { opacity: 0; transform: translate(-50%, -16px); }
+            to { opacity: 1; transform: translate(-50%, 0); }
+        }
+        .toast-enter {
+            animation: slideDownFade 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+    </style>
+</head>
+<body class="bg-slate-200/80 text-slate-800 antialiased selection:bg-indigo-500 selection:text-white">
+
+    <!-- Notifikasi Toast Terapung (Menggantikan alert()) -->
+    <div id="toast" class="hidden fixed top-5 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-sm bg-slate-900/95 backdrop-blur-md text-white px-4 py-3 rounded-2xl shadow-2xl border border-slate-700/80 flex items-center gap-3">
+        <div id="toast-icon" class="w-8 h-8 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+            <i class="fa-solid fa-check"></i>
+        </div>
+        <div class="min-w-0 flex-1">
+            <p id="toast-title" class="text-xs font-bold text-white">Berjaya</p>
+            <p id="toast-desc" class="text-[11px] text-slate-300 leading-snug">Tindakan telah direkodkan.</p>
+        </div>
+    </div>
+
+    <!-- Bekas Utama Aplikasi Mudah Alih (Mobile-First Container) -->
+    <div class="max-w-md mx-auto min-h-screen bg-slate-50 shadow-2xl flex flex-col relative main-bottom-space">
+        
+        <!-- PENGEPALA APLIKASI (Sticky Header) -->
+        <header class="bg-slate-900 text-white px-4 pb-4 header-safe sticky top-0 z-30 rounded-b-3xl shadow-lg">
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-blue-600 flex items-center justify-center shadow-md shadow-indigo-500/30 shrink-0">
+                        <i class="fa-solid fa-graduation-cap text-white text-sm"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-base font-bold leading-tight tracking-tight">e-Syllabus Tracker</h1>
+                        <p class="text-[11px] text-indigo-300 font-medium">Smart Teaching Progress • Pensyarah</p>
+                    </div>
+                </div>
+                
+                <!-- Petunjuk Minggu Akademik Semasa -->
+                <button onclick="switchTab('settings')" class="bg-slate-800/90 hover:bg-slate-800 border border-slate-700 px-2.5 py-1.5 rounded-xl text-right transition active:scale-95">
+                    <span class="block text-[10px] text-slate-400 uppercase tracking-wider font-semibold">Semasa <i class="fa-solid fa-pen text-[8px] ml-0.5 text-indigo-400"></i></span>
+                    <span class="text-xs font-bold text-emerald-400" id="header-current-week">Minggu 6 / 14</span>
+                </button>
+            </div>
+
+            <!-- Pemilih Kursus & Kumpulan -->
+            <div class="mt-3 relative">
+                <select id="course-select" onchange="handleCourseChange()" class="w-full appearance-none bg-slate-800/95 text-white text-xs sm:text-sm font-semibold rounded-2xl px-3.5 py-2.5 pr-9 border border-slate-700/80 focus:outline-none focus:ring-2 focus:ring-indigo-400 transition">
+                    <!-- Dijana secara dinamik oleh JS -->
+                </select>
+                <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3.5 text-slate-400">
+                    <i class="fa-solid fa-chevron-down text-xs"></i>
+                </div>
+            </div>
+        </header>
+
+        <!-- KANDUNGAN UTAMA -->
+        <main class="flex-1 p-4 space-y-4">
+            <!-- ========================================== -->
+            <!-- TAB 1: LOG PENGAJARAN MINGGUAN             -->
+            <!-- ========================================== -->
+            <section id="tab-log" class="space-y-4">
+                <!-- Banner Status Pantas -->
+                <div class="bg-white rounded-3xl p-4 shadow-sm border border-slate-200/80 flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <div id="banner-icon-box" class="w-10 h-10 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center text-lg shrink-0">
+                            <i class="fa-solid fa-triangle-exclamation"></i>
+                        </div>
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-2">
+                                <span id="banner-status-badge" class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">Amaran Ringan</span>
+                            </div>
+                            <p id="banner-status-text" class="text-xs text-slate-600 truncate mt-0.5">Memuatkan status kemajuan...</p>
+                        </div>
+                    </div>
+                    <div class="text-right shrink-0">
+                        <span class="block text-[10px] text-slate-400 font-semibold uppercase">Selesai</span>
+                        <span id="banner-progress-pct" class="text-lg font-extrabold text-slate-900">0%</span>
+                    </div>
+                </div>
+
+                <!-- Pemilih Minggu (Tatalan Melintang Mesra Sentuhan) -->
+                <div>
+                    <div class="flex items-center justify-between mb-2">
+                        <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500">Pilih Minggu Kuliah</h2>
+                        <button onclick="jumpToCurrentWeek()" id="btn-jump-current-week" class="text-xs font-semibold text-indigo-600 hover:text-indigo-700 active:opacity-75">
+                            Ke Minggu Semasa (M6)
+                        </button>
+                    </div>
+                    <div id="week-pills-container" class="flex gap-2 overflow-x-auto no-scrollbar py-1">
+                        <!-- Pil Minggu dijana oleh JS -->
+                    </div>
+                </div>
+
+                <!-- Kad Kandungan Minggu Dipilih -->
+                <div class="bg-white rounded-3xl p-4 shadow-sm border border-slate-200/80 space-y-4">
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="flex-1 min-w-0">
+                            <span id="selected-week-badge" class="inline-block text-[11px] font-bold text-indigo-600 bg-indigo-50 px-2.5 py-0.5 rounded-lg mb-1">Minggu 6</span>
+                            <div class="flex items-center gap-1.5">
+                                <input type="text" id="selected-week-theme-input" onchange="updateWeekTheme(this.value)" placeholder="Masukkan tajuk / tema utama minggu ini..." class="w-full text-sm sm:text-base font-bold text-slate-900 bg-transparent border-b border-dashed border-slate-300 focus:border-indigo-600 focus:bg-indigo-50/30 rounded-t px-1 py-0.5 focus:outline-none transition">
+                                <i class="fa-solid fa-pen text-[11px] text-slate-400 shrink-0" title="Ketik untuk sunting tema minggu"></i>
+                            </div>
+                        </div>
+                        <span id="week-completion-pill" class="text-xs font-semibold px-2.5 py-1 rounded-xl bg-slate-100 text-slate-600 shrink-0">0/0 Item</span>
+                    </div>
+
+                    <!-- Peringatan dari Minggu Sebelumnya (Jika ada) -->
+                    <div id="previous-week-handover-box" class="hidden bg-indigo-50 border border-indigo-200 rounded-2xl p-3 flex items-start gap-2.5">
+                        <div class="w-7 h-7 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0 mt-0.5">
+                            <i class="fa-solid fa-bell text-xs"></i>
+                        </div>
+                        <div class="min-w-0 flex-1">
+                            <span class="block text-[10px] font-extrabold uppercase tracking-wider text-indigo-600">Peringatan Sambungan Kelas Lepas (<span id="prev-week-label">M5</span>)</span>
+                            <p id="prev-week-continuation-text" class="text-xs font-semibold text-slate-800 mt-0.5 leading-snug"></p>
+                        </div>
+                    </div>
+
+                    <!-- Senarai Topik & Subtopik -->
+                    <div id="topics-list" class="space-y-3">
+                        <!-- Topik & Subtopik dijana oleh JS -->
+                    </div>
+
+                    <!-- Tambah Topik Utama Minggu Ini -->
+                    <div class="pt-3 border-t border-slate-100 space-y-2">
+                        <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider">Tambah Topik Utama / Subtopik Minggu Ini</label>
+                        <div class="flex gap-2">
+                            <input type="text" id="extra-topic-input" onkeydown="if(event.key==='Enter'){event.preventDefault();addExtraTopic();}" placeholder="Taip tajuk Topik Utama (cth: Bab 3: Gelung)..." class="flex-1 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <button type="button" onclick="addExtraTopic()" class="px-3.5 py-2.5 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white text-xs font-bold rounded-xl transition shrink-0 flex items-center gap-1">
+                                <i class="fa-solid fa-plus"></i>
+                                <span>Topik</span>
+                            </button>
+                        </div>
+                        <p class="text-[10px] text-slate-400">Tip: Selepas menambah Topik Utama, anda boleh menambah beberapa <b>Subtopik</b> di bawah setiap topik.</p>
+                    </div>
+
+                    <!-- Mod Penyampaian PdP -->
+                    <div class="pt-2 border-t border-slate-100">
+                        <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Mod Penyampaian PdP</label>
+                        <div class="grid grid-cols-3 gap-2">
+                            <button type="button" onclick="selectDeliveryMode('Bersemuka')" data-mode="Bersemuka" class="mode-btn py-2.5 px-2 rounded-xl border-2 border-indigo-600 bg-indigo-50 text-indigo-700 text-xs font-bold flex flex-col items-center gap-1 transition">
+                                <i class="fa-solid fa-chalkboard-user text-sm"></i>
+                                <span>Bersemuka</span>
+                            </button>
+                            <button type="button" onclick="selectDeliveryMode('Dalam Talian')" data-mode="Dalam Talian" class="mode-btn py-2.5 px-2 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 text-xs font-semibold flex flex-col items-center gap-1 transition">
+                                <i class="fa-solid fa-laptop text-sm"></i>
+                                <span>Dalam Talian</span>
+                            </button>
+                            <button type="button" onclick="selectDeliveryMode('Hibrid')" data-mode="Hibrid" class="mode-btn py-2.5 px-2 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 text-xs font-semibold flex flex-col items-center gap-1 transition">
+                                <i class="fa-solid fa-network-wired text-sm"></i>
+                                <span>Hibrid</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Catatan / Remark Kemajuan & Titik Sambungan Kelas Seterusnya -->
+                    <div class="space-y-3 pt-2 border-t border-slate-100">
+                        <div>
+                            <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+                                <i class="fa-solid fa-clipboard-check text-indigo-500 mr-1"></i>Remark Selesai (Topik & Latihan Minggu Ini)
+                            </label>
+                            <textarea id="week-notes" rows="2" placeholder="Cth: Selesai Topik 3.1, 3.2 & Latihan Amali 1 hingga Soalan 4..." class="w-full text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl p-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-none"></textarea>
+                        </div>
+
+                        <div class="bg-amber-50/80 border border-amber-200/90 rounded-2xl p-3">
+                            <label class="block text-[11px] font-bold text-amber-800 uppercase tracking-wider mb-1">
+                                <i class="fa-solid fa-forward-step text-amber-600 mr-1"></i>Sambung Kelas Seterusnya (Next Class)
+                            </label>
+                            <input type="text" id="week-next-continuation" placeholder="Cth: Sambung Latihan Amali 1 (Soalan 5) & Subtopik 3.3..." class="w-full text-xs sm:text-sm bg-white border border-amber-300/80 rounded-xl px-3 py-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500">
+                            <p class="text-[10px] text-amber-700/80 mt-1">Nota ini akan dipaparkan secara automatik sebagai peringatan pada minggu hadapan.</p>
+                        </div>
+                    </div>
+
+                    <!-- Butang Simpan Utama -->
+                    <button onclick="saveCurrentWeekLog()" class="w-full py-3.5 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 active:scale-[0.99] text-white font-bold text-sm rounded-2xl shadow-lg shadow-indigo-500/30 flex items-center justify-center gap-2 transition">
+                        <i class="fa-solid fa-floppy-disk"></i>
+                        <span>Simpan Rekod Minggu Ini</span>
+                    </button>
+                </div>
+            </section>
+
+
+            <!-- ========================================== -->
+            <!-- TAB 2: DASHBOARD & PERBANDINGAN            -->
+            <!-- ========================================== -->
+            <section id="tab-dashboard" class="hidden space-y-4">
+                
+                <!-- Kad KPI Utama: Planned vs Actual -->
+                <div class="bg-white rounded-3xl p-4 shadow-sm border border-slate-200/80">
+                    <div class="flex items-center justify-between mb-3">
+                        <h2 class="text-sm font-bold text-slate-900">Perancangan vs Pelaksanaan</h2>
+                        <span id="dash-current-week-badge" class="text-[11px] font-semibold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-lg">Sehingga Minggu 6</span>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3 mb-4">
+                        <!-- Kad Sasaran (Planned) -->
+                        <div class="bg-slate-50 rounded-2xl p-3.5 border border-slate-200/70">
+                            <span class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider">Sasaran RPM</span>
+                            <div class="flex items-baseline gap-1.5 mt-1">
+                                <span id="dash-planned-pct" class="text-2xl font-extrabold text-slate-800">0%</span>
+                            </div>
+                            <span id="dash-planned-topics" class="block text-[11px] text-slate-500 mt-1">0 daripada 0 item</span>
+                        </div>
+
+                        <!-- Kad Pelaksanaan (Actual) -->
+                        <div class="bg-indigo-50/70 rounded-2xl p-3.5 border border-indigo-200/80">
+                            <div class="flex items-center justify-between">
+                                <span class="text-[11px] font-bold text-indigo-600 uppercase tracking-wider">Sebenar</span>
+                                <span id="dash-variance-tag" class="text-[11px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">0%</span>
+                            </div>
+                            <div class="flex items-baseline gap-1.5 mt-1">
+                                <span id="dash-actual-pct" class="text-2xl font-extrabold text-indigo-950">0%</span>
+                            </div>
+                            <span id="dash-actual-topics" class="block text-[11px] text-indigo-700/80 mt-1">0 daripada 0 item</span>
+                        </div>
+                    </div>
+
+                    <!-- Bar Perbandingan Visual -->
+                    <div class="space-y-3 pt-2 border-t border-slate-100">
+                        <div>
+                            <div class="flex justify-between text-xs font-semibold mb-1">
+                                <span class="text-slate-600">Perancangan (Planned)</span>
+                                <span id="bar-planned-label" class="text-slate-800 font-bold">0%</span>
+                            </div>
+                            <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                                <div id="bar-planned-fill" class="h-full bg-slate-400 rounded-full transition-all duration-500" style="width: 0%"></div>
+                            </div>
+                        </div>
+
+                        <div>
+                            <div class="flex justify-between text-xs font-semibold mb-1">
+                                <span class="text-indigo-700">Pelaksanaan (Actual)</span>
+                                <span id="bar-actual-label" class="text-indigo-700 font-bold">0%</span>
+                            </div>
+                            <div class="w-full h-2.5 bg-indigo-100 rounded-full overflow-hidden">
+                                <div id="bar-actual-fill" class="h-full bg-indigo-600 rounded-full transition-all duration-500" style="width: 0%"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Graf Kemajuan Kumulatif Mingguan -->
+                <div class="bg-white rounded-3xl p-4 shadow-sm border border-slate-200/80">
+                    <h2 class="text-sm font-bold text-slate-900 mb-1">Graf Kemajuan Mingguan</h2>
+                    <p class="text-xs text-slate-500 mb-3">Perbandingan kumulatif item diajar berbanding sasaran RPM</p>
+                    <div class="relative w-full h-52">
+                        <canvas id="progressChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Perbandingan Merentas Kumpulan -->
+                <div class="bg-white rounded-3xl p-4 shadow-sm border border-slate-200/80 space-y-3">
+                    <div>
+                        <h2 class="text-sm font-bold text-slate-900">Prestasi Semua Kumpulan</h2>
+                        <p class="text-xs text-slate-500">Ketik mana-mana kumpulan untuk bertukar paparan</p>
+                    </div>
+                    <div id="groups-comparison-list" class="space-y-2.5">
+                        <!-- Dijana oleh JS -->
+                    </div>
+                </div>
+            </section>
+
+
+            <!-- ========================================== -->
+            <!-- TAB 3: AMARAN & LAPORAN PENYELARAS         -->
+            <!-- ========================================== -->
+            <section id="tab-alerts" class="hidden space-y-4">
+                
+                <!-- Kad Hero Status Amaran -->
+                <div id="alert-hero-card" class="rounded-3xl p-5 text-white shadow-lg bg-gradient-to-br from-amber-500 to-orange-600 transition-colors duration-300">
+                    <div class="flex items-start justify-between gap-3">
+                        <div>
+                            <span id="alert-level-pill" class="inline-block text-[10px] font-extrabold uppercase tracking-wider bg-white/20 backdrop-blur-xs px-2.5 py-1 rounded-full mb-2">STATUS PEMANTAUAN</span>
+                            <h2 id="alert-hero-title" class="text-lg font-extrabold leading-tight">Status Silibus</h2>
+                        </div>
+                        <div id="alert-hero-icon" class="w-11 h-11 rounded-2xl bg-white/20 flex items-center justify-center text-xl shrink-0">
+                            <i class="fa-solid fa-triangle-exclamation"></i>
+                        </div>
+                    </div>
+                    <p id="alert-hero-desc" class="text-xs text-white/90 mt-2.5 leading-relaxed">Memuatkan analisis kemajuan silibus...</p>
+
+                    <!-- Metrik Jurang (Varians) -->
+                    <div class="grid grid-cols-3 gap-2 mt-4 pt-4 border-t border-white/20 text-center">
+                        <div>
+                            <span class="block text-[10px] uppercase text-white/75 font-semibold">Minggu Semasa</span>
+                            <span id="alert-current-week-val" class="text-base font-extrabold">M6</span>
+                        </div>
+                        <div>
+                            <span class="block text-[10px] uppercase text-white/75 font-semibold">Item Tertangguh</span>
+                            <span id="alert-delayed-count" class="text-base font-extrabold">0 Item</span>
+                        </div>
+                        <div>
+                            <span class="block text-[10px] uppercase text-white/75 font-semibold">Varians</span>
+                            <span id="alert-variance-val" class="text-base font-extrabold">0%</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tindakan Pembetulan & Kelas Gantian -->
+                <div class="bg-white rounded-3xl p-4 shadow-sm border border-slate-200/80 space-y-3">
+                    <div>
+                        <h3 class="text-sm font-bold text-slate-900">Pelan Pemulihan & Kelas Gantian</h3>
+                        <p class="text-[11px] text-slate-500">Rekod tindakan susulan jika berlaku kelewatan silibus</p>
+                    </div>
+                    <div id="corrective-actions-list" class="space-y-2">
+                        <!-- Dijana oleh JS -->
+                    </div>
+                    <div class="pt-2 border-t border-slate-100">
+                        <label class="block text-[11px] font-bold text-slate-600 mb-1">Cadangan Tarikh Kelas Gantian</label>
+                        <input type="date" id="replacement-date" onchange="saveCorrectiveData()" class="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                </div>
+
+                <!-- Penjana Laporan untuk Penyelaras -->
+                <div class="bg-white rounded-3xl p-4 shadow-sm border border-slate-200/80 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <h3 class="text-sm font-bold text-slate-900">Laporan Ringkas Penyelaras</h3>
+                            <p class="text-[11px] text-slate-500">Format siap hantar melalui WhatsApp / E-mel</p>
+                        </div>
+                        <span class="text-[10px] font-bold bg-indigo-50 text-indigo-700 px-2.5 py-1 rounded-lg">Auto-Jana</span>
+                    </div>
+                    <pre id="coordinator-report-preview" class="text-[11px] font-mono bg-slate-900 text-slate-100 p-3.5 rounded-2xl whitespace-pre-wrap leading-relaxed overflow-x-auto"></pre>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <button type="button" onclick="copyReportToClipboard()" class="py-2.5 px-3 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition">
+                            <i class="fa-regular fa-copy"></i>
+                            <span>Salin Teks</span>
+                        </button>
+                        <button type="button" onclick="shareReportWhatsApp()" class="py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 shadow-sm transition">
+                            <i class="fa-brands fa-whatsapp text-sm"></i>
+                            <span>Hantar WhatsApp</span>
+                        </button>
+                    </div>
+                </div>
+
+            </section>
+
+
+            <!-- ========================================== -->
+            <!-- TAB 4: TETAPAN (ADD KURSUS & ADD KUMPULAN) -->
+            <!-- ========================================== -->
+            <section id="tab-settings" class="hidden space-y-4">
+                
+                <!-- 1. Tetapan Minggu Semasa Akademik -->
+                <div class="bg-white rounded-3xl p-4 shadow-sm border border-slate-200/80 space-y-3">
+                    <div class="flex items-center gap-2.5">
+                        <div class="w-8 h-8 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center shrink-0">
+                            <i class="fa-solid fa-calendar-week text-sm"></i>
+                        </div>
+                        <div>
+                            <h2 class="text-sm font-bold text-slate-900">Minggu Akademik Semasa</h2>
+                            <p class="text-[11px] text-slate-500">Menentukan sasaran RPM (Planned) & amaran kelewatan</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-between bg-slate-50 p-3 rounded-2xl border border-slate-200/70">
+                        <span class="text-xs font-bold text-slate-700">Minggu Pengajian Aktif:</span>
+                        <div class="flex items-center gap-2">
+                            <button type="button" onclick="adjustCurrentAcademicWeek(-1)" class="w-8 h-8 rounded-xl bg-white border border-slate-300 text-slate-700 font-bold flex items-center justify-center active:scale-90 shadow-xs">
+                                <i class="fa-solid fa-minus text-xs"></i>
+                            </button>
+                            <span id="settings-current-week-display" class="w-16 text-center text-sm font-extrabold text-indigo-700">Minggu 6</span>
+                            <button type="button" onclick="adjustCurrentAcademicWeek(1)" class="w-8 h-8 rounded-xl bg-white border border-slate-300 text-slate-700 font-bold flex items-center justify-center active:scale-90 shadow-xs">
+                                <i class="fa-solid fa-plus text-xs"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. Modul Tambah Kumpulan (Add Kumpulan) -->
+                <div class="bg-white rounded-3xl p-4 shadow-sm border border-slate-200/80 space-y-3">
+                    <div class="flex items-center gap-2.5">
+                        <div class="w-8 h-8 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center shrink-0">
+                            <i class="fa-solid fa-users-rectangle text-sm"></i>
+                        </div>
+                        <div>
+                            <h2 class="text-sm font-bold text-slate-900">Tambah Kumpulan Kuliah</h2>
+                            <p class="text-[11px] text-slate-500">Daftar seksyen / kelas baharu bagi kursus sedia ada</p>
+                        </div>
+                    </div>
+
+                    <form onsubmit="handleAddGroup(event)" class="space-y-2.5">
+                        <div>
+                            <label class="block text-[11px] font-bold text-slate-600 mb-1">Pilih Kursus Induk</label>
+                            <select id="add-group-course-select" required class="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                <!-- Dijana secara dinamik -->
+                            </select>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2.5">
+                            <div>
+                                <label class="block text-[11px] font-bold text-slate-600 mb-1">Nama / Kod Kumpulan</label>
+                                <input type="text" id="add-group-name" required placeholder="cth: Kumpulan C / DIT2B" class="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-bold text-slate-600 mb-1">Nama Pensyarah</label>
+                                <input type="text" id="add-group-lecturer" required value="Dr. Ahmad Faris" class="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-[11px] font-bold text-slate-600 mb-1">Jadual Hari & Masa (Pilihan)</label>
+                            <input type="text" id="add-group-schedule" placeholder="cth: Selasa, 10:00 PG - 12:00 TGH (Makmal 2)" class="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+
+                        <button type="submit" class="w-full py-3 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-bold text-xs rounded-xl shadow-md shadow-indigo-500/20 flex items-center justify-center gap-1.5 transition">
+                            <i class="fa-solid fa-plus-circle"></i>
+                            <span>Tambah Kumpulan Baharu</span>
+                        </button>
+                    </form>
+                </div>
+
+                <!-- 3. Modul Tambah Kursus (Add Kursus) -->
+                <div class="bg-white rounded-3xl p-4 shadow-sm border border-slate-200/80 space-y-3">
+                    <div class="flex items-center gap-2.5">
+                        <div class="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">
+                            <i class="fa-solid fa-book-medical text-sm"></i>
+                        </div>
+                        <div>
+                            <h2 class="text-sm font-bold text-slate-900">Tambah Kursus Baharu</h2>
+                            <p class="text-[11px] text-slate-500">Daftar kod kursus & jana templat silibus mingguan</p>
+                        </div>
+                    </div>
+
+                    <form onsubmit="handleAddCourse(event)" class="space-y-2.5">
+                        <div class="grid grid-cols-3 gap-2">
+                            <div class="col-span-1">
+                                <label class="block text-[11px] font-bold text-slate-600 mb-1">Kod Kursus</label>
+                                <input type="text" id="add-course-code" required placeholder="cth: WEB301" class="w-full text-xs uppercase font-bold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            </div>
+                            <div class="col-span-2">
+                                <label class="block text-[11px] font-bold text-slate-600 mb-1">Nama Kursus</label>
+                                <input type="text" id="add-course-name" required placeholder="cth: Pembangunan Web" class="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2.5">
+                            <div>
+                                <label class="block text-[11px] font-bold text-slate-600 mb-1">Jumlah Minggu</label>
+                                <select id="add-course-weeks" class="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                                    <option value="14" selected>14 Minggu (Semester Penuh)</option>
+                                    <option value="12">12 Minggu</option>
+                                    <option value="7">7 Minggu (Semester Pendek)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-bold text-slate-600 mb-1">Kumpulan Pertama</label>
+                                <input type="text" id="add-course-init-group" required value="Kumpulan A" class="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            </div>
+                        </div>
+
+                        <div>
+                            <div class="flex items-center justify-between mb-1">
+                                <label class="text-[11px] font-bold text-slate-600">Senarai Topik Silibus (1 baris = 1 minggu)</label>
+                                <span class="text-[10px] text-slate-400">Pilihan (Boleh diisi kemudian)</span>
+                            </div>
+                            <textarea id="add-course-topics" rows="3" placeholder="Masukkan tajuk topik setiap minggu (baris baharu untuk minggu seterusnya). Jika dikosongkan, pensyarah boleh memasukkan topik terus pada setiap minggu." class="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl p-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"></textarea>
+                        </div>
+
+                        <button type="submit" class="w-full py-3 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-bold text-xs rounded-xl shadow-md shadow-emerald-600/20 flex items-center justify-center gap-1.5 transition">
+                            <i class="fa-solid fa-folder-plus"></i>
+                            <span>Daftar Kursus Baharu</span>
+                        </button>
+                    </form>
+                </div>
+
+                <!-- 4. Senarai Kursus & Kumpulan Berdaftar (Urus / Padam) -->
+                <div class="bg-white rounded-3xl p-4 shadow-sm border border-slate-200/80 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <h2 class="text-sm font-bold text-slate-900">Senarai Kelas Berdaftar</h2>
+                            <p class="text-[11px] text-slate-500">Urus atau padam kumpulan yang tidak aktif</p>
+                        </div>
+                        <span id="settings-total-classes" class="text-[11px] font-bold bg-slate-100 text-slate-700 px-2.5 py-1 rounded-lg">3 Kelas</span>
+                    </div>
+
+                    <div id="settings-registered-list" class="space-y-2">
+                        <!-- Senarai kelas berdaftar dijana oleh JS -->
+                    </div>
+                </div>
+
+                <!-- 5. Sandaran, Import & Panduan iOS WhatsApp -->
+                <div class="bg-white rounded-3xl p-4 shadow-sm border border-slate-200/80 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <h2 class="text-sm font-bold text-slate-900">Sandaran Data & Panduan iOS</h2>
+                            <p class="text-[11px] text-slate-500">Simpan atau pindahkan rekod antara peranti</p>
+                        </div>
+                        <i class="fa-brands fa-apple text-lg text-slate-700"></i>
+                    </div>
+
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-2xl p-3 space-y-1.5">
+                        <p class="text-[11px] font-bold text-slate-800 flex items-center gap-1.5">
+                            <i class="fa-solid fa-mobile-screen-button text-indigo-600 text-sm"></i>
+                            <span>Pasang ke Skrin Utama (iPhone / Android):</span>
+                        </p>
+                        <ol class="text-[11px] text-slate-600 list-decimal list-inside space-y-1 leading-relaxed">
+                            <li>Buka pautan aplikasi ini menggunakan <b>Safari (iOS)</b> atau <b>Chrome (Android)</b>.</li>
+                            <li>Tekan ikon <b>Share <i class="fa-solid fa-arrow-up-from-bracket text-[10px]"></i></b> (iOS) atau menu <b>⋮</b> (Android).</li>
+                            <li>Pilih <b>Add to Home Screen</b> untuk jadikannya ikon aplikasi mudah alih.</li>
+                        </ol>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <button type="button" onclick="exportBackupJSON()" class="py-2.5 px-3 bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition">
+                            <i class="fa-solid fa-download"></i>
+                            <span>Eksport Data</span>
+                        </button>
+                        <label class="py-2.5 px-3 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition cursor-pointer">
+                            <i class="fa-solid fa-upload"></i>
+                            <span>Import Data</span>
+                            <input type="file" accept=".json" onchange="importBackupJSON(event)" class="hidden">
+                        </label>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2.5 pt-1">
+                        <button type="button" onclick="confirmResetBlankData()" id="btn-reset-blank" class="py-2.5 px-3 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 shadow-sm transition">
+                            <i class="fa-solid fa-trash-arrow-up"></i>
+                            <span id="reset-blank-label">Reset Kosong</span>
+                        </button>
+                        <button type="button" onclick="confirmResetDemoData()" id="btn-reset-demo" class="py-2.5 px-3 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition">
+                            <i class="fa-solid fa-rotate-left"></i>
+                            <span id="reset-btn-label">Reset Data Demo</span>
+                        </button>
+                    </div>
+                </div>
+
+            </section>
+
+        </main>
+
+        <!-- NAVIGASI TAB BAWAH (4 Tab Mesra iOS & Android) -->
+        <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md bg-white/95 backdrop-blur-md border-t border-slate-200/80 z-40 bottom-nav-safe shadow-[0_-4px_20px_rgba(0,0,0,0.04)]">
+            <div class="grid grid-cols-4 h-16">
+                <!-- Tab 1: Log Minggu -->
+                <button onclick="switchTab('log')" id="nav-btn-log" class="nav-tab-btn flex flex-col items-center justify-center gap-1 text-indigo-600 transition relative">
+                    <span class="nav-indicator absolute top-0 w-9 h-1 bg-indigo-600 rounded-b-full"></span>
+                    <i class="fa-solid fa-list-check text-base sm:text-lg"></i>
+                    <span class="text-[10px] sm:text-[11px] font-bold">Log Minggu</span>
+                </button>
+
+                <!-- Tab 2: Dashboard -->
+                <button onclick="switchTab('dashboard')" id="nav-btn-dashboard" class="nav-tab-btn flex flex-col items-center justify-center gap-1 text-slate-400 hover:text-slate-600 transition relative">
+                    <span class="nav-indicator hidden absolute top-0 w-9 h-1 bg-indigo-600 rounded-b-full"></span>
+                    <i class="fa-solid fa-chart-pie text-base sm:text-lg"></i>
+                    <span class="text-[10px] sm:text-[11px] font-semibold">Dashboard</span>
+                </button>
+
+                <!-- Tab 3: Laporan -->
+                <button onclick="switchTab('alerts')" id="nav-btn-alerts" class="nav-tab-btn flex flex-col items-center justify-center gap-1 text-slate-400 hover:text-slate-600 transition relative">
+                    <span class="nav-indicator hidden absolute top-0 w-9 h-1 bg-indigo-600 rounded-b-full"></span>
+                    <div class="relative">
+                        <i class="fa-solid fa-file-lines text-base sm:text-lg"></i>
+                        <!-- Lencana Amaran Dinamik -->
+                        <span id="nav-alert-dot" class="hidden absolute -top-0.5 -right-1 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white"></span>
+                    </div>
+                    <span class="text-[10px] sm:text-[11px] font-semibold">Laporan</span>
+                </button>
+
+                <!-- Tab 4: Tetapan -->
+                <button onclick="switchTab('settings')" id="nav-btn-settings" class="nav-tab-btn flex flex-col items-center justify-center gap-1 text-slate-400 hover:text-slate-600 transition relative">
+                    <span class="nav-indicator hidden absolute top-0 w-9 h-1 bg-indigo-600 rounded-b-full"></span>
+                    <i class="fa-solid fa-gear text-base sm:text-lg"></i>
+                    <span class="text-[10px] sm:text-[11px] font-semibold">Tetapan</span>
+                </button>
+            </div>
+        </nav>
+
+    </div>
+
+    <!-- ========================================== -->
+    <!-- LOGIK JAVASCRIPT & PENGURUSAN DATA         -->
+    <!-- ========================================== -->
+    <script>
+        const STORAGE_KEY = 'e_syllabus_tracker_data_v3';
+
+        // Data Awal (Templat RPM untuk 3 Kumpulan Kursus berbeza status)
+        const defaultCoursesData = {
+            'CSC101_A': {
+                id: 'CSC101_A',
+                code: 'CSC101',
+                name: 'Pengaturcaraan Asas',
+                group: 'Kumpulan A',
+                lecturer: 'Dr. Ahmad Faris',
+                schedule: 'Isnin, 8:00 PG - 10:00 PG',
+                totalWeeks: 14,
+                replacementDate: '',
+                correctiveActions: [
+                    { id: 'ca1', text: 'Muat naik rakaman kuliah gantian ke LMS', done: false },
+                    { id: 'ca2', text: 'Maklumkan jadual kelas gantian kepada wakil pelajar', done: false },
+                    { id: 'ca3', text: 'Kemaskini pelan pemulihan silibus untuk Penyelaras', done: false }
+                ],
+                weeks: generateSyllabusWeeks('CSC101', [1, 2, 3, 4, 5, 6], 14)
+            },
+            'CSC101_B': {
+                id: 'CSC101_B',
+                code: 'CSC101',
+                name: 'Pengaturcaraan Asas',
+                group: 'Kumpulan B',
+                lecturer: 'Dr. Ahmad Faris',
+                schedule: 'Rabu, 2:00 PTG - 4:00 PTG',
+                totalWeeks: 14,
+                replacementDate: '2026-12-18',
+                correctiveActions: [
+                    { id: 'ca1', text: 'Muat naik rakaman kuliah gantian ke LMS', done: true },
+                    { id: 'ca2', text: 'Maklumkan jadual kelas gantian kepada wakil pelajar', done: false },
+                    { id: 'ca3', text: 'Kemaskini pelan pemulihan silibus untuk Penyelaras', done: false }
+                ],
+                weeks: generateSyllabusWeeks('CSC101', [1, 2, 3, 4, 5], 14)
+            },
+            'DIT204_A': {
+                id: 'DIT204_A',
+                code: 'DIT204',
+                name: 'Pangkalan Data',
+                group: 'Kumpulan A',
+                lecturer: 'Dr. Ahmad Faris',
+                schedule: 'Khamis, 10:00 PG - 12:00 TGH',
+                totalWeeks: 14,
+                replacementDate: '',
+                correctiveActions: [
+                    { id: 'ca1', text: 'Muat naik rakaman kuliah gantian ke LMS', done: false },
+                    { id: 'ca2', text: 'Maklumkan jadual kelas gantian kepada wakil pelajar', done: false },
+                    { id: 'ca3', text: 'Kemaskini pelan pemulihan silibus untuk Penyelaras', done: false }
+                ],
+                weeks: generateSyllabusWeeks('DIT204', [1, 2, 3, 4], 14)
+            }
+        };
+
+        // Fungsi pembantu menjana silibus RPM
+        function generateSyllabusWeeks(courseCode, completedWeekNums, totalWeeks = 14, customLines = []) {
+            const cscThemes = [
+                { theme: "Pengenalan Komputer & Algoritma", topics: ["Seni Bina Asas Komputer", "Carta Alir & Pseudokod"] },
+                { theme: "Asas Sintaks & Pemboleh Ubah", topics: ["Jenis Data Primitif", "Pengisytiharan Pemboleh Ubah & Pemalar"] },
+                { theme: "Operator & Ungkapan", topics: ["Operator Aritmetik & Logik", "Input dan Output Piawai"] },
+                { theme: "Struktur Kawalan Pilihan", topics: ["Pernyataan if-else Bersarang", "Struktur switch-case"] },
+                { theme: "Struktur Kawalan Gelung", topics: ["Gelung for & while", "Kawalan break dan continue"] },
+                { theme: "Fungsi & Modulariti", topics: ["Definisi & Pemanggilan Fungsi", "Skop Pemboleh Ubah & Parameter"] },
+                { theme: "Tatasusunan (Arrays) 1D", topics: ["Pengisytiharan Tatasusunan", "Carian & Isihan Asas"] },
+                { theme: "Tatasusunan Multidimensi", topics: ["Matriks 2D", "Manipulasi Rentetan (Strings)"] },
+                { theme: "Penunjuk (Pointers) Asas", topics: ["Alamat Memori", "Penunjuk dan Tatasusunan"] },
+                { theme: "Struktur Data Pengguna", topics: ["Pengenalan struct", "Tatasusunan Struktur"] },
+                { theme: "Pengendalian Fail", topics: ["Membaca & Menulis Fail Teks", "Pengurusan Ralat Fail"] },
+                { theme: "Pengaturcaraan Berorientasikan Objek", topics: ["Konsep Kelas & Objek", "Enkapsulasi Asas"] },
+                { theme: "Pembentangan Projek Mini", topics: ["Penilaian Kod Sumber", "Demonstrasi Sistem"] },
+                { theme: "Ulang Kaji & Persediaan Peperiksaan", topics: ["Perbincangan Soalan Tahun Lepas", "Rumusan Silibus"] }
+            ];
+
+            const ditThemes = [
+                { theme: "Konsep Sistem Pangkalan Data", topics: ["Evolusi Fail ke DBMS", "Seni Bina Tiga Skema"] },
+                { theme: "Pemodelan Data & ERD", topics: ["Entiti, Atribut & Hubungan", "Kekangan Kardinaliti"] },
+                { theme: "ERD Lanjutan (EERD)", topics: ["Generalisasi & Pengkhususan", "Pemetaan ERD ke Skema Hubungan"] },
+                { theme: "Model Hubungan & Kunci", topics: ["Kunci Utama & Kunci Asing", "Integriti Entiti & Rujukan"] },
+                { theme: "Penormalan (Normalization)", topics: ["Bentuk Normal 1NF & 2NF", "Bentuk Normal 3NF & BCNF"] },
+                { theme: "SQL: Definisi Data (DDL)", topics: ["CREATE, ALTER & DROP Jadual", "Kekangan Lajur SQL"] },
+                { theme: "SQL: Manipulasi Data (DML)", topics: ["INSERT, UPDATE & DELETE", "Pertanyaan Asas SELECT"] },
+                { theme: "SQL: Pertanyaan Lanjutan", topics: ["Fungsi Agregat & GROUP BY", "Cantuman Jadual (INNER/OUTER JOIN)"] },
+                { theme: "Sub-pertanyaan & Paparan", topics: ["Nested Subqueries", "Penciptaan & Penggunaan VIEW"] },
+                { theme: "Pengurusan Transaksi", topics: ["Sifat ACID Transaksi", "Kawalan Konkurensi Asas"] },
+                { theme: "Keselamatan Pangkalan Data", topics: ["Kawalan Akses & Peranan (GRANT/REVOKE)", "Pencegahan SQL Injection"] },
+                { theme: "Pangkalan Data NoSQL", topics: ["Pengenalan Dokumen & Key-Value", "Perbandingan SQL vs NoSQL"] },
+                { theme: "Penilaian Projek Pangkalan Data", topics: ["Semakan Skema & Normalisasi", "Ujian Prestasi Pertanyaan"] },
+                { theme: "Ulang Kaji Komprehensif", topics: ["Latih Tubi Reka Bentuk ERD & SQL", "Taklimat Peperiksaan Akhir"] }
+            ];
+
+            const weeks = [];
+
+            for (let i = 1; i <= totalWeeks; i++) {
+                const isDone = completedWeekNums.includes(i);
+                let themeTitle = `Minggu ${i} (Belum diisi)`;
+                let topicList = [];
+
+                if (customLines && customLines[i - 1]) {
+                    themeTitle = customLines[i - 1];
+                    topicList = [customLines[i - 1]];
+                } else if (courseCode === 'CSC101' && cscThemes[i - 1]) {
+                    themeTitle = cscThemes[i - 1].theme;
+                    topicList = cscThemes[i - 1].topics;
+                } else if (courseCode === 'DIT204' && ditThemes[i - 1]) {
+                    themeTitle = ditThemes[i - 1].theme;
+                    topicList = ditThemes[i - 1].topics;
+                }
+
+                weeks.push({
+                    weekNumber: i,
+                    theme: themeTitle,
+                    deliveryMode: 'Bersemuka',
+                    notes: i === 5 && courseCode === 'CSC101' && !completedWeekNums.includes(6) 
+                        ? 'Selesai Gelung for & while. Latihan Amali 2 disiapkan hingga Soalan 3.' 
+                        : '',
+                    nextContinuation: i === 5 && courseCode === 'CSC101' && !completedWeekNums.includes(6)
+                        ? 'Sambung Latihan Amali 2 (Soalan 4 & 5) sebelum masuk Topik Fungsi.'
+                        : '',
+                    topics: topicList.map((title, idx) => ({
+                        id: `w${i}_t${idx + 1}`,
+                        title: title,
+                        completed: isDone,
+                        subtopics: [
+                            { id: `w${i}_t${idx + 1}_s1`, title: `Konsep & Teori: ${title}`, completed: isDone },
+                            { id: `w${i}_t${idx + 1}_s2`, title: `Latihan / Amali: ${title}`, completed: isDone }
+                        ]
+                    }))
+                });
+            }
+            return weeks;
+        }
+
+        // State Aplikasi
+        let appState = {
+            currentAcademicWeek: 6,
+            courses: {},
+            selectedCourseId: 'CSC101_B',
+            selectedWeek: 6,
+            activeTab: 'log'
+        };
+
+        let progressChartInstance = null;
+        let resetConfirmTimeout = null;
+        let deletePendingId = null;
+
+        // Inisialisasi Aplikasi
+        window.onload = function() {
+            loadDataFromStorage();
+            populateCourseDropdown();
+            renderAll();
+        };
+
+        // Muat data dari localStorage atau guna data lalai
+        function loadDataFromStorage() {
+            try {
+                const saved = localStorage.getItem(STORAGE_KEY);
+                if (saved) {
+                    const parsed = JSON.parse(saved);
+                    appState.currentAcademicWeek = parsed.currentAcademicWeek || 6;
+                    appState.courses = parsed.courses && Object.keys(parsed.courses).length > 0 
+                        ? parsed.courses 
+                        : JSON.parse(JSON.stringify(defaultCoursesData));
+                    appState.selectedCourseId = appState.courses[parsed.selectedCourseId] 
+                        ? parsed.selectedCourseId 
+                        : Object.keys(appState.courses)[0];
+                    appState.selectedWeek = appState.currentAcademicWeek;
+                } else {
+                    appState.courses = JSON.parse(JSON.stringify(defaultCoursesData));
+                }
+            } catch (e) {
+                console.error("Ralat memuatkan localStorage:", e);
+                appState.courses = JSON.parse(JSON.stringify(defaultCoursesData));
+            }
+        }
+
+        // Simpan keseluruhan state ke localStorage
+        function persistToStorage() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify({
+                    currentAcademicWeek: appState.currentAcademicWeek,
+                    courses: appState.courses,
+                    selectedCourseId: appState.selectedCourseId
+                }));
+            } catch (e) {
+                console.error("Ralat menyimpan ke localStorage:", e);
+            }
+        }
+
+        // Isi dropdown kursus (Header & Tab Tetapan)
+        function populateCourseDropdown() {
+            const select = document.getElementById('course-select');
+            const uniqueCourseCodes = {};
+
+            if (select) {
+                select.innerHTML = '';
+            }
+
+            Object.values(appState.courses).forEach(course => {
+                if (select) {
+                    const opt = document.createElement('option');
+                    opt.value = course.id;
+                    opt.textContent = `${course.code} - ${course.name} (${course.group})`;
+                    if (course.id === appState.selectedCourseId) opt.selected = true;
+                    select.appendChild(opt);
+                }
+
+                if (!uniqueCourseCodes[course.code]) {
+                    uniqueCourseCodes[course.code] = course;
+                }
+            });
+
+            const addGroupSelect = document.getElementById('add-group-course-select');
+            if (addGroupSelect) {
+                addGroupSelect.innerHTML = '';
+                Object.values(uniqueCourseCodes).forEach(c => {
+                    const opt = document.createElement('option');
+                    opt.value = c.code;
+                    opt.textContent = `${c.code} - ${c.name}`;
+                    addGroupSelect.appendChild(opt);
+                });
+            }
+        }
+
+        // Tukar kursus/kumpulan
+        function handleCourseChange() {
+            const select = document.getElementById('course-select');
+            if (!select) return;
+            appState.selectedCourseId = select.value;
+            const course = appState.courses[appState.selectedCourseId];
+            if (course && appState.selectedWeek > course.weeks.length) {
+                appState.selectedWeek = course.weeks.length;
+            }
+            persistToStorage();
+            renderAll();
+        }
+
+        // Tukar Tab Navigasi Bawah (4 Tab)
+        function switchTab(tabName) {
+            appState.activeTab = tabName;
+            
+            ['log', 'dashboard', 'alerts', 'settings'].forEach(t => {
+                document.getElementById(`tab-${t}`).classList.add('hidden');
+                const btn = document.getElementById(`nav-btn-${t}`);
+                btn.classList.remove('text-indigo-600');
+                btn.classList.add('text-slate-400');
+                btn.querySelector('.nav-indicator').classList.add('hidden');
+            });
+
+            document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+            const activeBtn = document.getElementById(`nav-btn-${tabName}`);
+            activeBtn.classList.remove('text-slate-400');
+            activeBtn.classList.add('text-indigo-600');
+            activeBtn.querySelector('.nav-indicator').classList.remove('hidden');
+
+            if (tabName === 'dashboard') {
+                renderChart();
+            }
+        }
+
+        // Fungsi Utama Memaparkan Semua Bahagian Antara Muka
+        function renderAll() {
+            const course = appState.courses[appState.selectedCourseId];
+            if (!course) return;
+
+            const metrics = calculateCourseMetrics(course);
+            const totalWeeks = course.weeks.length;
+
+            const headerWeek = document.getElementById('header-current-week');
+            if (headerWeek) headerWeek.textContent = `Minggu ${metrics.effectiveCurrentWeek} / ${totalWeeks}`;
+
+            const jumpBtn = document.getElementById('btn-jump-current-week');
+            if (jumpBtn) jumpBtn.textContent = `Ke Minggu Semasa (M${metrics.effectiveCurrentWeek})`;
+
+            const dashWeekBadge = document.getElementById('dash-current-week-badge');
+            if (dashWeekBadge) dashWeekBadge.textContent = `Sehingga Minggu ${metrics.effectiveCurrentWeek}`;
+
+            const alertWeekVal = document.getElementById('alert-current-week-val');
+            if (alertWeekVal) alertWeekVal.textContent = `M${metrics.effectiveCurrentWeek}`;
+
+            renderQuickBanner(metrics);
+            renderWeekPills(course, metrics.effectiveCurrentWeek);
+            renderSelectedWeekDetails(course, metrics.effectiveCurrentWeek);
+            renderDashboard(course, metrics);
+            renderAlertsAndReport(course, metrics);
+            renderSettingsTab();
+        }
+
+        // Kira Statistik Kemajuan untuk Kursus Semasa (Mengambil kira Topik & Subtopik)
+        function calculateCourseMetrics(course) {
+            let totalItems = 0;
+            let completedItems = 0;
+            let plannedItemsUpToCurrentWeek = 0;
+            const effectiveCurrentWeek = Math.min(appState.currentAcademicWeek, course.weeks.length);
+
+            course.weeks.forEach(w => {
+                let weekTotal = 0;
+                let weekCompleted = 0;
+
+                w.topics.forEach(t => {
+                    if (t.subtopics && t.subtopics.length > 0) {
+                        weekTotal += t.subtopics.length;
+                        weekCompleted += t.subtopics.filter(st => st.completed).length;
+                    } else {
+                        weekTotal += 1;
+                        if (t.completed) weekCompleted += 1;
+                    }
+                });
+                
+                totalItems += weekTotal;
+                completedItems += weekCompleted;
+
+                if (w.weekNumber <= effectiveCurrentWeek) {
+                    plannedItemsUpToCurrentWeek += weekTotal;
+                }
+            });
+
+            const plannedPct = totalItems > 0 ? Math.round((plannedItemsUpToCurrentWeek / totalItems) * 100) : 0;
+            const actualPct = totalItems > 0 ? Math.round((completedItems / totalItems) * 100) : 0;
+            const variancePct = actualPct - plannedPct;
+            const delayedTopicsCount = Math.max(0, plannedItemsUpToCurrentWeek - completedItems);
+
+            let statusLevel = 'green';
+            if (delayedTopicsCount >= 4) {
+                statusLevel = 'red';
+            } else if (delayedTopicsCount >= 1) {
+                statusLevel = 'yellow';
+            }
+
+            return {
+                totalTopics: totalItems,
+                completedTopics: completedItems,
+                plannedTopicsUpToCurrentWeek: plannedItemsUpToCurrentWeek,
+                plannedPct,
+                actualPct,
+                variancePct,
+                delayedTopicsCount,
+                statusLevel,
+                effectiveCurrentWeek
+            };
+        }
+
+        // 1. Render Banner Status Ringkas di Tab Log
+        function renderQuickBanner(metrics) {
+            const iconBox = document.getElementById('banner-icon-box');
+            const badge = document.getElementById('banner-status-badge');
+            const text = document.getElementById('banner-status-text');
+            const pct = document.getElementById('banner-progress-pct');
+            const navDot = document.getElementById('nav-alert-dot');
+
+            pct.textContent = `${metrics.actualPct}%`;
+
+            if (metrics.statusLevel === 'green') {
+                iconBox.className = 'w-10 h-10 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center text-lg shrink-0';
+                iconBox.innerHTML = '<i class="fa-solid fa-circle-check"></i>';
+                badge.className = 'text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700';
+                badge.textContent = 'Mengikut Jadual';
+                text.textContent = 'Kemajuan selari dengan perancangan RPM.';
+                navDot.classList.add('hidden');
+            } else if (metrics.statusLevel === 'yellow') {
+                iconBox.className = 'w-10 h-10 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center text-lg shrink-0';
+                iconBox.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i>';
+                badge.className = 'text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-amber-100 text-amber-800';
+                badge.textContent = 'Amaran Ringan';
+                text.textContent = `Lewat ${metrics.delayedTopicsCount} item daripada sasaran M${metrics.effectiveCurrentWeek}.`;
+                navDot.classList.remove('hidden');
+                navDot.className = 'absolute -top-0.5 -right-1 w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-white';
+            } else {
+                iconBox.className = 'w-10 h-10 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center text-lg shrink-0';
+                iconBox.innerHTML = '<i class="fa-solid fa-circle-exclamation"></i>';
+                badge.className = 'text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-rose-100 text-rose-700';
+                badge.textContent = 'Amaran Kritikal';
+                text.textContent = `Lewat ${metrics.delayedTopicsCount} item! Tindakan segera diperlukan.`;
+                navDot.classList.remove('hidden');
+                navDot.className = 'absolute -top-0.5 -right-1 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white';
+            }
+        }
+
+        // 2. Render Pil Pemilih Minggu
+        function renderWeekPills(course, effectiveCurrentWeek) {
+            const container = document.getElementById('week-pills-container');
+            container.innerHTML = '';
+
+            course.weeks.forEach(w => {
+                const isSelected = w.weekNumber === appState.selectedWeek;
+                const allDone = w.topics.length > 0 && w.topics.every(t => 
+                    (t.subtopics && t.subtopics.length > 0) ? t.subtopics.every(st => st.completed) : t.completed
+                );
+                const someDone = w.topics.some(t => 
+                    (t.subtopics && t.subtopics.length > 0) ? t.subtopics.some(st => st.completed) : t.completed
+                );
+                const isCurrent = w.weekNumber === effectiveCurrentWeek;
+
+                let pillStyle = 'bg-white text-slate-600 border-slate-200';
+                let dotHtml = '';
+
+                if (isSelected) {
+                    pillStyle = 'bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-500/25';
+                } else if (allDone) {
+                    pillStyle = 'bg-emerald-50 text-emerald-700 border-emerald-200';
+                } else if (w.weekNumber <= effectiveCurrentWeek && !allDone) {
+                    pillStyle = 'bg-amber-50 text-amber-800 border-amber-200';
+                }
+
+                if (allDone) {
+                    dotHtml = `<span class="w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-emerald-300' : 'bg-emerald-500'}"></span>`;
+                } else if (someDone) {
+                    dotHtml = `<span class="w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-amber-300' : 'bg-amber-500'}"></span>`;
+                } else if (isCurrent) {
+                    dotHtml = `<span class="w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-white' : 'bg-indigo-500'}"></span>`;
+                }
+
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.onclick = () => {
+                    appState.selectedWeek = w.weekNumber;
+                    renderWeekPills(course, effectiveCurrentWeek);
+                    renderSelectedWeekDetails(course, effectiveCurrentWeek);
+                };
+                btn.className = `shrink-0 px-3.5 py-2 rounded-2xl border text-xs font-bold flex flex-col items-center gap-1 transition active:scale-95 ${pillStyle}`;
+                btn.innerHTML = `
+                    <span>M${w.weekNumber}</span>
+                    <div class="h-1.5 flex items-center justify-center">${dotHtml}</div>
+                `;
+                container.appendChild(btn);
+            });
+        }
+
+        function jumpToCurrentWeek() {
+            const course = appState.courses[appState.selectedCourseId];
+            const effectiveWeek = Math.min(appState.currentAcademicWeek, course.weeks.length);
+            appState.selectedWeek = effectiveWeek;
+            renderWeekPills(course, effectiveWeek);
+            renderSelectedWeekDetails(course, effectiveWeek);
+            
+            const container = document.getElementById('week-pills-container');
+            container.scrollTo({ left: Math.max(0, (effectiveWeek - 2) * 52), behavior: 'smooth' });
+        }
+
+        // 3. Render Borang Topik & Subtopik Minggu Dipilih
+        function renderSelectedWeekDetails(course, effectiveCurrentWeek) {
+            const weekObj = course.weeks.find(w => w.weekNumber === appState.selectedWeek);
+            if (!weekObj) return;
+
+            document.getElementById('selected-week-badge').textContent = `Minggu ${weekObj.weekNumber}` + (weekObj.weekNumber === effectiveCurrentWeek ? ' (Semasa)' : '');
+            const themeInput = document.getElementById('selected-week-theme-input');
+            if (themeInput) {
+                themeInput.value = weekObj.theme.includes('(Belum diisi)') ? '' : weekObj.theme;
+            }
+
+            // Paparkan Peringatan Sambungan daripada Minggu Sebelumnya (jika ada)
+            const handoverBox = document.getElementById('previous-week-handover-box');
+            const prevWeekObj = course.weeks.find(w => w.weekNumber === weekObj.weekNumber - 1);
+            if (prevWeekObj && prevWeekObj.nextContinuation && prevWeekObj.nextContinuation.trim() !== '') {
+                handoverBox.classList.remove('hidden');
+                document.getElementById('prev-week-label').textContent = `M${prevWeekObj.weekNumber}`;
+                document.getElementById('prev-week-continuation-text').textContent = prevWeekObj.nextContinuation;
+            } else {
+                handoverBox.classList.add('hidden');
+            }
+
+            let totalSubCount = 0;
+            let doneSubCount = 0;
+            weekObj.topics.forEach(t => {
+                if (t.subtopics && t.subtopics.length > 0) {
+                    totalSubCount += t.subtopics.length;
+                    doneSubCount += t.subtopics.filter(st => st.completed).length;
+                } else {
+                    totalSubCount += 1;
+                    if (t.completed) doneSubCount += 1;
+                }
+            });
+
+            const pill = document.getElementById('week-completion-pill');
+            pill.textContent = `${doneSubCount}/${totalSubCount} Item`;
+            pill.className = doneSubCount === totalSubCount && totalSubCount > 0
+                ? 'text-xs font-bold px-2.5 py-1 rounded-xl bg-emerald-100 text-emerald-700 shrink-0'
+                : 'text-xs font-semibold px-2.5 py-1 rounded-xl bg-slate-100 text-slate-600 shrink-0';
+
+            const topicsList = document.getElementById('topics-list');
+            topicsList.innerHTML = '';
+
+            if (weekObj.topics.length === 0) {
+                topicsList.innerHTML = `
+                    <div class="text-center py-5 px-3 rounded-2xl border border-dashed border-slate-300 bg-slate-50/70">
+                        <i class="fa-solid fa-layer-group text-slate-400 text-lg mb-1"></i>
+                        <p class="text-xs font-semibold text-slate-600">Tiada topik dimasukkan untuk Minggu ${weekObj.weekNumber}</p>
+                        <p class="text-[11px] text-slate-400 mt-0.5">Masukkan Topik Utama dan Subtopik di ruangan bawah.</p>
+                    </div>
+                `;
+            }
+
+            weekObj.topics.forEach((topic, tIndex) => {
+                if (!Array.isArray(topic.subtopics)) topic.subtopics = [];
+                const isTopicDone = topic.subtopics.length > 0 
+                    ? topic.subtopics.every(st => st.completed) 
+                    : topic.completed;
+
+                const card = document.createElement('div');
+                card.className = `rounded-2xl border p-3 space-y-2.5 transition ${
+                    isTopicDone 
+                    ? 'bg-indigo-50/40 border-indigo-200' 
+                    : 'bg-slate-50/80 border-slate-200/90'
+                }`;
+
+                let subtopicsHtml = '';
+                topic.subtopics.forEach(st => {
+                    subtopicsHtml += `
+                        <div class="flex items-center gap-2 pl-2 py-1 rounded-xl hover:bg-white/80 transition">
+                            <input type="checkbox" ${st.completed ? 'checked' : ''} onchange="toggleSubtopic('${topic.id}', '${st.id}')" class="w-4 h-4 rounded text-indigo-600 border-slate-300 focus:ring-indigo-500 cursor-pointer shrink-0">
+                            <input type="text" value="${st.title.replace(/"/g, '&quot;')}" onchange="editSubtopicTitle('${topic.id}', '${st.id}', this.value)" class="flex-1 min-w-0 bg-transparent text-xs font-medium focus:outline-none focus:bg-white focus:px-2 focus:py-0.5 focus:rounded-md ${st.completed ? 'line-through text-slate-400' : 'text-slate-700'}">
+                            <button type="button" onclick="removeSubtopic('${topic.id}', '${st.id}')" title="Padam subtopik" class="text-slate-300 hover:text-rose-500 p-1 shrink-0">
+                                <i class="fa-solid fa-xmark text-xs"></i>
+                            </button>
+                        </div>
+                    `;
+                });
+
+                card.innerHTML = `
+                    <!-- Baris Topik Utama -->
+                    <div class="flex items-center gap-2">
+                        <input type="checkbox" ${isTopicDone ? 'checked' : ''} onchange="toggleTopic('${topic.id}')" class="w-5 h-5 rounded-lg text-indigo-600 border-slate-300 focus:ring-indigo-500 cursor-pointer shrink-0">
+                        <span class="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 shrink-0">T${tIndex + 1}</span>
+                        <input type="text" value="${topic.title.replace(/"/g, '&quot;')}" onchange="editTopicTitle('${topic.id}', this.value)" class="flex-1 min-w-0 bg-transparent text-xs sm:text-sm font-bold focus:outline-none focus:bg-white focus:px-2 focus:py-0.5 focus:rounded-lg ${isTopicDone ? 'line-through text-slate-500' : 'text-slate-900'}">
+                        <button type="button" onclick="removeExtraTopic(event, '${topic.id}')" title="Padam topik" class="text-slate-400 hover:text-rose-600 p-1.5 rounded-lg hover:bg-rose-50 transition shrink-0">
+                            <i class="fa-solid fa-trash-can text-xs"></i>
+                        </button>
+                    </div>
+
+                    <!-- Senarai Subtopik -->
+                    <div class="ml-3 pl-2.5 border-l-2 border-indigo-200/80 space-y-1">
+                        ${subtopicsHtml}
+                        <!-- Input Tambah Subtopik Pantas -->
+                        <div class="flex items-center gap-1.5 pt-1">
+                            <input type="text" id="sub-input-${topic.id}" onkeydown="if(event.key==='Enter'){event.preventDefault();addSubtopic('${topic.id}');}" placeholder="+ Tambah subtopik / latihan..." class="flex-1 min-w-0 text-[11px] bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                            <button type="button" onclick="addSubtopic('${topic.id}')" class="px-2.5 py-1.5 bg-slate-200 hover:bg-indigo-600 hover:text-white text-slate-700 text-[11px] font-bold rounded-lg transition shrink-0">
+                                + Sub
+                            </button>
+                        </div>
+                    </div>
+                `;
+                topicsList.appendChild(card);
+            });
+
+            updateDeliveryModeUI(weekObj.deliveryMode);
+            document.getElementById('week-notes').value = weekObj.notes || '';
+            document.getElementById('week-next-continuation').value = weekObj.nextContinuation || '';
+        }
+
+        function updateWeekTheme(newTheme) {
+            const course = appState.courses[appState.selectedCourseId];
+            const weekObj = course.weeks.find(w => w.weekNumber === appState.selectedWeek);
+            if (weekObj) {
+                weekObj.theme = newTheme.trim() || `Minggu ${weekObj.weekNumber} (Belum diisi)`;
+                persistToStorage();
+            }
+        }
+
+        function editTopicTitle(topicId, newTitle) {
+            const trimmed = newTitle.trim();
+            if (!trimmed) return;
+            const course = appState.courses[appState.selectedCourseId];
+            const weekObj = course.weeks.find(w => w.weekNumber === appState.selectedWeek);
+            const topic = weekObj.topics.find(t => t.id === topicId);
+            if (topic) {
+                topic.title = trimmed;
+                persistToStorage();
+            }
+        }
+
+        function toggleTopic(topicId) {
+            const course = appState.courses[appState.selectedCourseId];
+            const weekObj = course.weeks.find(w => w.weekNumber === appState.selectedWeek);
+            const topic = weekObj.topics.find(t => t.id === topicId);
+            if (topic) {
+                const newState = !topic.completed;
+                topic.completed = newState;
+                if (Array.isArray(topic.subtopics)) {
+                    topic.subtopics.forEach(st => st.completed = newState);
+                }
+                persistToStorage();
+                renderAll();
+            }
+        }
+
+        function addSubtopic(topicId) {
+            const input = document.getElementById(`sub-input-${topicId}`);
+            if (!input) return;
+            const title = input.value.trim();
+            if (!title) {
+                showToast('Isi Subtopik', 'Taip nama subtopik atau latihan terlebih dahulu.', 'warning');
+                return;
+            }
+            const course = appState.courses[appState.selectedCourseId];
+            const weekObj = course.weeks.find(w => w.weekNumber === appState.selectedWeek);
+            const topic = weekObj.topics.find(t => t.id === topicId);
+            if (topic) {
+                if (!Array.isArray(topic.subtopics)) topic.subtopics = [];
+                topic.subtopics.push({
+                    id: `sub_${Date.now()}`,
+                    title: title,
+                    completed: false
+                });
+                topic.completed = false;
+                input.value = '';
+                persistToStorage();
+                renderAll();
+                showToast('Subtopik Ditambah', 'Subtopik berjaya dimasukkan di bawah topik ini.');
+            }
+        }
+
+        function toggleSubtopic(topicId, subtopicId) {
+            const course = appState.courses[appState.selectedCourseId];
+            const weekObj = course.weeks.find(w => w.weekNumber === appState.selectedWeek);
+            const topic = weekObj.topics.find(t => t.id === topicId);
+            if (topic && Array.isArray(topic.subtopics)) {
+                const sub = topic.subtopics.find(st => st.id === subtopicId);
+                if (sub) {
+                    sub.completed = !sub.completed;
+                    topic.completed = topic.subtopics.every(st => st.completed);
+                    persistToStorage();
+                    renderAll();
+                }
+            }
+        }
+
+        function editSubtopicTitle(topicId, subtopicId, newTitle) {
+            const trimmed = newTitle.trim();
+            if (!trimmed) return;
+            const course = appState.courses[appState.selectedCourseId];
+            const weekObj = course.weeks.find(w => w.weekNumber === appState.selectedWeek);
+            const topic = weekObj.topics.find(t => t.id === topicId);
+            if (topic && Array.isArray(topic.subtopics)) {
+                const sub = topic.subtopics.find(st => st.id === subtopicId);
+                if (sub) {
+                    sub.title = trimmed;
+                    persistToStorage();
+                }
+            }
+        }
+
+        function removeSubtopic(topicId, subtopicId) {
+            const course = appState.courses[appState.selectedCourseId];
+            const weekObj = course.weeks.find(w => w.weekNumber === appState.selectedWeek);
+            const topic = weekObj.topics.find(t => t.id === topicId);
+            if (topic && Array.isArray(topic.subtopics)) {
+                topic.subtopics = topic.subtopics.filter(st => st.id !== subtopicId);
+                if (topic.subtopics.length > 0) {
+                    topic.completed = topic.subtopics.every(st => st.completed);
+                }
+                persistToStorage();
+                renderAll();
+            }
+        }
+
+        function addExtraTopic() {
+            const input = document.getElementById('extra-topic-input');
+            const title = input.value.trim();
+            if (!title) {
+                showToast('Sila Isi Topik', 'Masukkan tajuk topik utama terlebih dahulu.', 'warning');
+                return;
+            }
+
+            const course = appState.courses[appState.selectedCourseId];
+            const weekObj = course.weeks.find(w => w.weekNumber === appState.selectedWeek);
+            
+            weekObj.topics.push({
+                id: `topic_${Date.now()}`,
+                title: title,
+                completed: false,
+                subtopics: []
+            });
+
+            if (weekObj.theme.includes('(Belum diisi)')) {
+                weekObj.theme = title;
+            }
+
+            input.value = '';
+            persistToStorage();
+            renderAll();
+            showToast('Topik Utama Ditambah', 'Anda kini boleh menambah subtopik di bawah topik ini.');
+        }
+
+        function removeExtraTopic(event, topicId) {
+            event.preventDefault();
+            event.stopPropagation();
+            const course = appState.courses[appState.selectedCourseId];
+            const weekObj = course.weeks.find(w => w.weekNumber === appState.selectedWeek);
+            weekObj.topics = weekObj.topics.filter(t => t.id !== topicId);
+            persistToStorage();
+            renderAll();
+            showToast('Topik Dipadam', 'Topik dan subtopiknya telah dikeluarkan.');
+        }
+
+        function selectDeliveryMode(mode) {
+            const course = appState.courses[appState.selectedCourseId];
+            const weekObj = course.weeks.find(w => w.weekNumber === appState.selectedWeek);
+            weekObj.deliveryMode = mode;
+            updateDeliveryModeUI(mode);
+        }
+
+        function updateDeliveryModeUI(activeMode) {
+            document.querySelectorAll('.mode-btn').forEach(btn => {
+                if (btn.dataset.mode === activeMode) {
+                    btn.className = 'mode-btn py-2.5 px-2 rounded-xl border-2 border-indigo-600 bg-indigo-50 text-indigo-700 text-xs font-bold flex flex-col items-center gap-1 transition';
+                } else {
+                    btn.className = 'mode-btn py-2.5 px-2 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 text-xs font-semibold flex flex-col items-center gap-1 transition';
+                }
+            });
+        }
+
+        function saveCurrentWeekLog() {
+            const course = appState.courses[appState.selectedCourseId];
+            const weekObj = course.weeks.find(w => w.weekNumber === appState.selectedWeek);
+            weekObj.notes = document.getElementById('week-notes').value.trim();
+            weekObj.nextContinuation = document.getElementById('week-next-continuation').value.trim();
+
+            persistToStorage();
+            renderAll();
+            showToast('Rekod Disimpan!', `Log & catatan sambungan Minggu ${weekObj.weekNumber} (${course.group}) telah dikemas kini.`);
+        }
+
+        // 4. Render Dashboard & Perbandingan
+        function renderDashboard(course, metrics) {
+            document.getElementById('dash-planned-pct').textContent = `${metrics.plannedPct}%`;
+            document.getElementById('dash-planned-topics').textContent = `${metrics.plannedTopicsUpToCurrentWeek} daripada ${metrics.totalTopics} item`;
+
+            document.getElementById('dash-actual-pct').textContent = `${metrics.actualPct}%`;
+            document.getElementById('dash-actual-topics').textContent = `${metrics.completedTopics} daripada ${metrics.totalTopics} item`;
+
+            const varTag = document.getElementById('dash-variance-tag');
+            if (metrics.variancePct >= 0) {
+                varTag.textContent = `+${metrics.variancePct}%`;
+                varTag.className = 'text-[11px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800';
+            } else if (metrics.statusLevel === 'yellow') {
+                varTag.textContent = `${metrics.variancePct}%`;
+                varTag.className = 'text-[11px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800';
+            } else {
+                varTag.textContent = `${metrics.variancePct}%`;
+                varTag.className = 'text-[11px] font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-800';
+            }
+
+            document.getElementById('bar-planned-label').textContent = `${metrics.plannedPct}%`;
+            document.getElementById('bar-planned-fill').style.width = `${metrics.plannedPct}%`;
+
+            document.getElementById('bar-actual-label').textContent = `${metrics.actualPct}%`;
+            document.getElementById('bar-actual-fill').style.width = `${metrics.actualPct}%`;
+
+            const compList = document.getElementById('groups-comparison-list');
+            compList.innerHTML = '';
+
+            Object.values(appState.courses).forEach(c => {
+                const m = calculateCourseMetrics(c);
+                const isSelected = c.id === course.id;
+                
+                let statusBadge = '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">Hijau</span>';
+                let barColor = 'bg-emerald-500';
+                if (m.statusLevel === 'yellow') {
+                    statusBadge = '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">Kuning</span>';
+                    barColor = 'bg-amber-500';
+                } else if (m.statusLevel === 'red') {
+                    statusBadge = '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">Merah</span>';
+                    barColor = 'bg-rose-500';
+                }
+
+                const card = document.createElement('div');
+                card.onclick = () => {
+                    appState.selectedCourseId = c.id;
+                    document.getElementById('course-select').value = c.id;
+                    persistToStorage();
+                    renderAll();
+                };
+                card.className = `p-3 rounded-2xl border cursor-pointer transition ${isSelected ? 'bg-indigo-50/60 border-indigo-300' : 'bg-slate-50 border-slate-200/70 hover:bg-slate-100'}`;
+                card.innerHTML = `
+                    <div class="flex items-center justify-between mb-1.5">
+                        <div>
+                            <span class="text-xs font-bold text-slate-900">${c.code} • ${c.group}</span>
+                            <span class="block text-[11px] text-slate-500">${c.name}</span>
+                        </div>
+                        <div class="text-right">
+                            ${statusBadge}
+                            <span class="block text-xs font-extrabold text-slate-800 mt-0.5">${m.actualPct}%</span>
+                        </div>
+                    </div>
+                    <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                        <div class="h-full ${barColor} rounded-full" style="width: ${m.actualPct}%"></div>
+                    </div>
+                `;
+                compList.appendChild(card);
+            });
+
+            if (appState.activeTab === 'dashboard') {
+                renderChart();
+            }
+        }
+
+        function renderChart() {
+            const ctx = document.getElementById('progressChart');
+            if (!ctx) return;
+
+            const course = appState.courses[appState.selectedCourseId];
+            const effectiveWeek = Math.min(appState.currentAcademicWeek, course.weeks.length);
+            const labels = [];
+            const plannedCumulative = [];
+            const actualCumulative = [];
+
+            let runPlan = 0;
+            let runActual = 0;
+
+            course.weeks.forEach(w => {
+                labels.push(`M${w.weekNumber}`);
+                let wTotal = 0;
+                let wDone = 0;
+                w.topics.forEach(t => {
+                    if (t.subtopics && t.subtopics.length > 0) {
+                        wTotal += t.subtopics.length;
+                        wDone += t.subtopics.filter(st => st.completed).length;
+                    } else {
+                        wTotal += 1;
+                        if (t.completed) wDone += 1;
+                    }
+                });
+
+                runPlan += wTotal;
+                plannedCumulative.push(runPlan);
+
+                if (w.weekNumber <= effectiveWeek || wDone > 0) {
+                    runActual += wDone;
+                    actualCumulative.push(runActual);
+                } else {
+                    actualCumulative.push(null);
+                }
+            });
+
+            if (progressChartInstance) {
+                progressChartInstance.destroy();
+            }
+
+            progressChartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        {
+                            label: 'Sasaran RPM',
+                            data: plannedCumulative,
+                            borderColor: '#94a3b8',
+                            backgroundColor: 'rgba(148, 163, 184, 0.1)',
+                            borderWidth: 2,
+                            borderDash: [5, 5],
+                            pointRadius: 2,
+                            tension: 0.3
+                        },
+                        {
+                            label: 'Pelaksanaan Sebenar',
+                            data: actualCumulative,
+                            borderColor: '#4f46e5',
+                            backgroundColor: 'rgba(79, 70, 229, 0.15)',
+                            borderWidth: 3,
+                            pointBackgroundColor: '#4f46e5',
+                            pointRadius: 3.5,
+                            fill: true,
+                            tension: 0.3
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: {
+                                boxWidth: 12,
+                                font: { size: 11, family: 'Inter' }
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: { font: { size: 10 } },
+                            grid: { color: '#f1f5f9' }
+                        },
+                        x: {
+                            ticks: { font: { size: 10 } },
+                            grid: { display: false }
+                        }
+                    }
+                }
+            });
+        }
+
+        // 5. Render Tab Laporan & Amaran
+        function renderAlertsAndReport(course, metrics) {
+            const heroCard = document.getElementById('alert-hero-card');
+            const levelPill = document.getElementById('alert-level-pill');
+            const heroTitle = document.getElementById('alert-hero-title');
+            const heroIcon = document.getElementById('alert-hero-icon');
+            const heroDesc = document.getElementById('alert-hero-desc');
+
+            document.getElementById('alert-delayed-count').textContent = `${metrics.delayedTopicsCount} Item`;
+            document.getElementById('alert-variance-val').textContent = `${metrics.variancePct > 0 ? '+' : ''}${metrics.variancePct}%`;
+
+            if (metrics.statusLevel === 'green') {
+                heroCard.className = 'rounded-3xl p-5 text-white shadow-lg bg-gradient-to-br from-emerald-600 to-teal-700 transition-colors duration-300';
+                levelPill.textContent = 'STATUS HIJAU • MENGIKUT JADUAL';
+                heroTitle.textContent = 'Silibus Berjalan Lancar';
+                heroIcon.innerHTML = '<i class="fa-solid fa-circle-check"></i>';
+                heroDesc.textContent = `Tahniah! Pelaksanaan silibus bagi ${course.code} (${course.group}) menepati sasaran sehingga Minggu ${metrics.effectiveCurrentWeek}.`;
+            } else if (metrics.statusLevel === 'yellow') {
+                heroCard.className = 'rounded-3xl p-5 text-white shadow-lg bg-gradient-to-br from-amber-500 to-orange-600 transition-colors duration-300';
+                levelPill.textContent = 'STATUS KUNING • AMARAN RINGAN';
+                heroTitle.textContent = 'Kelewatan Kecil Dikesan';
+                heroIcon.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i>';
+                heroDesc.textContent = `Terdapat ${metrics.delayedTopicsCount} item yang belum diselesaikan berbanding sasaran Minggu ${metrics.effectiveCurrentWeek}. Sila rancang kelas gantian atau selaraskan topik minggu hadapan.`;
+            } else {
+                heroCard.className = 'rounded-3xl p-5 text-white shadow-lg bg-gradient-to-br from-rose-600 to-red-700 transition-colors duration-300';
+                levelPill.textContent = 'STATUS MERAH • AMARAN KRITIKAL';
+                heroTitle.textContent = 'Kelewatan Silibus Kritikal';
+                heroIcon.innerHTML = '<i class="fa-solid fa-circle-exclamation"></i>';
+                heroDesc.textContent = `Perhatian: Sebanyak ${metrics.delayedTopicsCount} item tertangguh. Penyelaras Pembelajaran Digital akan dimaklumkan untuk pelan pemulihan segera.`;
+            }
+
+            const actionsList = document.getElementById('corrective-actions-list');
+            actionsList.innerHTML = '';
+            course.correctiveActions.forEach(act => {
+                const label = document.createElement('label');
+                label.className = 'flex items-center gap-3 p-3 rounded-2xl bg-slate-50 border border-slate-200/80 cursor-pointer hover:bg-slate-100/70 transition';
+                label.innerHTML = `
+                    <input type="checkbox" ${act.done ? 'checked' : ''} onchange="toggleCorrectiveAction('${act.id}')" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500">
+                    <span class="text-xs font-medium ${act.done ? 'line-through text-slate-400' : 'text-slate-700'}">${act.text}</span>
+                `;
+                actionsList.appendChild(label);
+            });
+
+            document.getElementById('replacement-date').value = course.replacementDate || '';
+
+            const statusTextMap = {
+                'green': 'HIJAU (Mengikut Jadual)',
+                'yellow': 'KUNING (Amaran Ringan)',
+                'red': 'MERAH (Kritikal - Perlu Kelas Gantian)'
+            };
+
+            const latestNoteWeek = [...course.weeks].reverse().find(w => w.notes && w.notes.trim() !== '');
+            const noteSummary = latestNoteWeek ? `M${latestNoteWeek.weekNumber}: ${latestNoteWeek.notes}` : 'Tiada isu dilaporkan.';
+            const latestNextWeek = [...course.weeks].reverse().find(w => w.nextContinuation && w.nextContinuation.trim() !== '');
+            const nextSummary = latestNextWeek ? `M${latestNextWeek.weekNumber} -> ${latestNextWeek.nextContinuation}` : 'Mengikut perancangan minggu hadapan.';
+            const repDateText = course.replacementDate ? course.replacementDate : 'Belum ditetapkan';
+            const scheduleInfo = course.schedule ? `\n*Jadual Kuliah:* ${course.schedule}` : '';
+
+            const reportText = 
+`*LAPORAN KEMAJUAN SILIBUS (e-Syllabus Tracker)*
+----------------------------------------
+*Kursus:* ${course.code} - ${course.name}
+*Kumpulan:* ${course.group}
+*Pensyarah:* ${course.lecturer}${scheduleInfo}
+*Minggu Semasa:* Minggu ${metrics.effectiveCurrentWeek} / ${course.weeks.length}
+
+*Status Pemantauan:* ${statusTextMap[metrics.statusLevel]}
+*Sasaran RPM:* ${metrics.plannedPct}% (${metrics.plannedTopicsUpToCurrentWeek}/${metrics.totalTopics} item)
+*Pelaksanaan Sebenar:* ${metrics.actualPct}% (${metrics.completedTopics}/${metrics.totalTopics} item)
+*Varians:* ${metrics.variancePct > 0 ? '+' : ''}${metrics.variancePct}% (${metrics.delayedTopicsCount} item tertangguh)
+
+*Remark Selesai:* ${noteSummary}
+*Sambung Kelas Seterusnya:* ${nextSummary}
+*Tarikh Kelas Gantian:* ${repDateText}
+----------------------------------------
+_Dijana melalui e-Syllabus Tracker_`;
+
+            document.getElementById('coordinator-report-preview').textContent = reportText;
+        }
+
+        function toggleCorrectiveAction(actionId) {
+            const course = appState.courses[appState.selectedCourseId];
+            const act = course.correctiveActions.find(a => a.id === actionId);
+            if (act) {
+                act.done = !act.done;
+                saveCorrectiveData();
+            }
+        }
+
+        function saveCorrectiveData() {
+            const course = appState.courses[appState.selectedCourseId];
+            course.replacementDate = document.getElementById('replacement-date').value;
+            persistToStorage();
+            const metrics = calculateCourseMetrics(course);
+            renderAlertsAndReport(course, metrics);
+        }
+
+        function copyReportToClipboard() {
+            const reportText = document.getElementById('coordinator-report-preview').textContent;
+            const textArea = document.createElement('textarea');
+            textArea.value = reportText;
+            textArea.style.position = 'fixed';
+            textArea.style.left = '-9999px';
+            document.body.appendChild(textArea);
+            textArea.select();
+            
+            try {
+                document.execCommand('copy');
+                showToast('Laporan Disalin!', 'Teks laporan sedia ditampal ke WhatsApp atau E-mel Penyelaras.');
+            } catch (err) {
+                showToast('Gagal Menyalin', 'Sila salin teks secara manual daripada kotak pratonton.', 'warning');
+            }
+            
+            document.body.removeChild(textArea);
+        }
+
+        function shareReportWhatsApp() {
+            const reportText = document.getElementById('coordinator-report-preview').textContent;
+            const encoded = encodeURIComponent(reportText);
+            window.open(`https://wa.me/?text=${encoded}`, '_blank');
+        }
+
+        // ==========================================
+        // 6. LOGIK TAB TETAPAN (ADD KURSUS & KUMPULAN)
+        // ==========================================
+        function renderSettingsTab() {
+            document.getElementById('settings-current-week-display').textContent = `Minggu ${appState.currentAcademicWeek}`;
+            
+            const listContainer = document.getElementById('settings-registered-list');
+            const totalBadge = document.getElementById('settings-total-classes');
+            const allEntries = Object.values(appState.courses);
+            
+            totalBadge.textContent = `${allEntries.length} Kelas`;
+            listContainer.innerHTML = '';
+
+            allEntries.forEach(c => {
+                const isOnlyOneLeft = allEntries.length <= 1;
+                const isConfirming = deletePendingId === c.id;
+
+                const row = document.createElement('div');
+                row.className = 'p-3 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2';
+                row.innerHTML = `
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-xs font-extrabold text-indigo-700">${c.code}</span>
+                            <span class="text-[11px] font-bold bg-white border border-slate-200 px-2 py-0.5 rounded-md text-slate-700">${c.group}</span>
+                        </div>
+                        <p class="text-xs font-semibold text-slate-800 truncate mt-0.5">${c.name}</p>
+                        <p class="text-[10px] text-slate-500 truncate">${c.lecturer} • ${c.weeks.length} Minggu</p>
+                    </div>
+                    ${!isOnlyOneLeft ? `
+                        <button type="button" onclick="handleDeleteClass('${c.id}')" class="shrink-0 px-2.5 py-2 rounded-xl text-xs font-bold transition ${
+                            isConfirming 
+                            ? 'bg-rose-600 text-white shadow-sm' 
+                            : 'bg-white border border-slate-200 text-rose-600 hover:bg-rose-50'
+                        }">
+                            ${isConfirming ? 'Sahkan Padam?' : '<i class="fa-solid fa-trash-can"></i>'}
+                        </button>
+                    ` : '<span class="text-[10px] text-slate-400 italic px-2">Utama</span>'}
+                `;
+                listContainer.appendChild(row);
+            });
+        }
+
+        function adjustCurrentAcademicWeek(delta) {
+            const newVal = appState.currentAcademicWeek + delta;
+            if (newVal < 1 || newVal > 14) {
+                showToast('Had Minggu', 'Minggu akademik mestilah antara Minggu 1 hingga Minggu 14.', 'warning');
+                return;
+            }
+            appState.currentAcademicWeek = newVal;
+            appState.selectedWeek = newVal;
+            persistToStorage();
+            renderAll();
+            showToast('Minggu Dikemas Kini', `Minggu akademik semasa ditetapkan kepada Minggu ${newVal}.`);
+        }
+
+        function handleAddGroup(event) {
+            event.preventDefault();
+            const courseCode = document.getElementById('add-group-course-select').value;
+            const groupName = document.getElementById('add-group-name').value.trim();
+            const lecturerName = document.getElementById('add-group-lecturer').value.trim();
+            const scheduleText = document.getElementById('add-group-schedule').value.trim();
+
+            if (!courseCode || !groupName) return;
+
+            const templateCourse = Object.values(appState.courses).find(c => c.code === courseCode);
+            if (!templateCourse) return;
+
+            const duplicate = Object.values(appState.courses).find(
+                c => c.code === courseCode && c.group.toLowerCase() === groupName.toLowerCase()
+            );
+            if (duplicate) {
+                showToast('Kumpulan Sudah Wujud', `${courseCode} (${groupName}) sudah didaftarkan.`, 'warning');
+                return;
+            }
+
+            const newId = `${courseCode}_${groupName.replace(/\s+/g, '_')}_${Date.now().toString().slice(-4)}`;
+            
+            const freshWeeks = templateCourse.weeks.map(w => ({
+                weekNumber: w.weekNumber,
+                theme: w.theme,
+                deliveryMode: 'Bersemuka',
+                notes: '',
+                nextContinuation: '',
+                topics: w.topics.map(t => ({
+                    id: t.id,
+                    title: t.title,
+                    completed: false,
+                    subtopics: Array.isArray(t.subtopics) ? t.subtopics.map(st => ({
+                        id: st.id,
+                        title: st.title,
+                        completed: false
+                    })) : []
+                }))
+            }));
+
+            appState.courses[newId] = {
+                id: newId,
+                code: templateCourse.code,
+                name: templateCourse.name,
+                group: groupName,
+                lecturer: lecturerName || templateCourse.lecturer,
+                schedule: scheduleText,
+                totalWeeks: freshWeeks.length,
+                replacementDate: '',
+                correctiveActions: [
+                    { id: 'ca1', text: 'Muat naik rakaman kuliah gantian ke LMS', done: false },
+                    { id: 'ca2', text: 'Maklumkan jadual kelas gantian kepada wakil pelajar', done: false },
+                    { id: 'ca3', text: 'Kemaskini pelan pemulihan silibus untuk Penyelaras', done: false }
+                ],
+                weeks: freshWeeks
+            };
+
+            appState.selectedCourseId = newId;
+            document.getElementById('add-group-name').value = '';
+            document.getElementById('add-group-schedule').value = '';
+
+            persistToStorage();
+            populateCourseDropdown();
+            renderAll();
+            showToast('Kumpulan Ditambah!', `${courseCode} (${groupName}) sedia untuk direkodkan.`);
+        }
+
+        function handleAddCourse(event) {
+            event.preventDefault();
+            const code = document.getElementById('add-course-code').value.trim().toUpperCase();
+            const name = document.getElementById('add-course-name').value.trim();
+            const numWeeks = parseInt(document.getElementById('add-course-weeks').value, 10) || 14;
+            const initGroup = document.getElementById('add-course-init-group').value.trim() || 'Kumpulan A';
+            const rawTopics = document.getElementById('add-course-topics').value.trim();
+
+            if (!code || !name) return;
+
+            const customLines = rawTopics 
+                ? rawTopics.split('\n').map(line => line.trim()).filter(line => line.length > 0) 
+                : [];
+
+            const newId = `${code}_${initGroup.replace(/\s+/g, '_')}_${Date.now().toString().slice(-4)}`;
+            const generatedWeeks = generateSyllabusWeeks(code, [], numWeeks, customLines);
+
+            appState.courses[newId] = {
+                id: newId,
+                code: code,
+                name: name,
+                group: initGroup,
+                lecturer: document.getElementById('add-group-lecturer').value.trim() || 'Dr. Ahmad Faris',
+                schedule: '',
+                totalWeeks: numWeeks,
+                replacementDate: '',
+                correctiveActions: [
+                    { id: 'ca1', text: 'Muat naik rakaman kuliah gantian ke LMS', done: false },
+                    { id: 'ca2', text: 'Maklumkan jadual kelas gantian kepada wakil pelajar', done: false },
+                    { id: 'ca3', text: 'Kemaskini pelan pemulihan silibus untuk Penyelaras', done: false }
+                ],
+                weeks: generatedWeeks
+            };
+
+            appState.selectedCourseId = newId;
+            document.getElementById('add-course-code').value = '';
+            document.getElementById('add-course-name').value = '';
+            document.getElementById('add-course-topics').value = '';
+
+            persistToStorage();
+            populateCourseDropdown();
+            renderAll();
+            showToast('Kursus Didaftarkan!', `${code} - ${name} (${initGroup}) berjaya ditambah.`);
+        }
+
+        function handleDeleteClass(courseId) {
+            if (deletePendingId !== courseId) {
+                deletePendingId = courseId;
+                renderSettingsTab();
+                setTimeout(() => {
+                    if (deletePendingId === courseId) {
+                        deletePendingId = null;
+                        renderSettingsTab();
+                    }
+                }, 3500);
+                return;
+            }
+
+            delete appState.courses[courseId];
+            deletePendingId = null;
+
+            if (appState.selectedCourseId === courseId) {
+                appState.selectedCourseId = Object.keys(appState.courses)[0];
+            }
+
+            persistToStorage();
+            populateCourseDropdown();
+            renderAll();
+            showToast('Kelas Dipadam', 'Rekod kumpulan telah dikeluarkan daripada sistem.');
+        }
+
+        function exportBackupJSON() {
+            try {
+                const dataStr = JSON.stringify(appState, null, 2);
+                const blob = new Blob([dataStr], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `e-Syllabus_Backup_${new Date().toISOString().slice(0, 10)}.json`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+                showToast('Sandaran Dimuat Turun', 'Fail JSON rekod pengajaran anda berjaya dieksport.');
+            } catch (e) {
+                showToast('Ralat Eksport', 'Tidak dapat menjana fail sandaran.', 'warning');
+            }
+        }
+
+        function importBackupJSON(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const imported = JSON.parse(e.target.result);
+                    if (imported && imported.courses && Object.keys(imported.courses).length > 0) {
+                        appState.currentAcademicWeek = imported.currentAcademicWeek || 6;
+                        appState.courses = imported.courses;
+                        appState.selectedCourseId = appState.courses[imported.selectedCourseId]
+                            ? imported.selectedCourseId
+                            : Object.keys(appState.courses)[0];
+                        appState.selectedWeek = appState.currentAcademicWeek;
+
+                        persistToStorage();
+                        populateCourseDropdown();
+                        renderAll();
+                        showToast('Data Berjaya Diimport!', 'Semua rekod kursus & kumpulan telah dipulihkan.');
+                    } else {
+                        showToast('Fail Tidak Sah', 'Format fail sandaran JSON tidak sah.', 'warning');
+                    }
+                } catch (err) {
+                    showToast('Ralat Membaca Fail', 'Pastikan anda memilih fail sandaran .json yang betul.', 'warning');
+                }
+                event.target.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        let resetConfirmActive = false;
+        let resetBlankActive = false;
+        let resetBlankTimeout = null;
+
+        function confirmResetBlankData() {
+            const label = document.getElementById('reset-blank-label');
+            if (!resetBlankActive) {
+                resetBlankActive = true;
+                label.textContent = 'Sahkan Kosongkan?';
+                clearTimeout(resetBlankTimeout);
+                resetBlankTimeout = setTimeout(() => {
+                    resetBlankActive = false;
+                    label.textContent = 'Reset Kosong';
+                }, 3500);
+                return;
+            }
+
+            resetBlankActive = false;
+            label.textContent = 'Reset Kosong';
+            localStorage.removeItem(STORAGE_KEY);
+
+            const blankId = 'KURSUS101_A';
+            appState.currentAcademicWeek = 1;
+            appState.selectedWeek = 1;
+            appState.courses = {
+                [blankId]: {
+                    id: blankId,
+                    code: 'KURSUS101',
+                    name: 'Kursus Baharu (Sila Sunting di Tetapan)',
+                    group: 'Kumpulan A',
+                    lecturer: 'Pensyarah Kursus',
+                    schedule: '',
+                    totalWeeks: 14,
+                    replacementDate: '',
+                    correctiveActions: [
+                        { id: 'ca1', text: 'Muat naik rakaman kuliah gantian ke LMS', done: false },
+                        { id: 'ca2', text: 'Maklumkan jadual kelas gantian kepada wakil pelajar', done: false },
+                        { id: 'ca3', text: 'Kemaskini pelan pemulihan silibus untuk Penyelaras', done: false }
+                    ],
+                    weeks: generateSyllabusWeeks('BLANK', [], 14, [])
+                }
+            };
+            appState.selectedCourseId = blankId;
+
+            persistToStorage();
+            populateCourseDropdown();
+            renderAll();
+            showToast('Rekod Dikosongkan!', 'Sistem telah direset kepada 0% untuk permulaan semester baharu.');
+        }
+
+        function confirmResetDemoData() {
+            const label = document.getElementById('reset-btn-label');
+            if (!resetConfirmActive) {
+                resetConfirmActive = true;
+                label.textContent = 'Ketik Lagi Sahkan';
+                clearTimeout(resetConfirmTimeout);
+                resetConfirmTimeout = setTimeout(() => {
+                    resetConfirmActive = false;
+                    label.textContent = 'Reset Data Demo';
+                }, 3500);
+                return;
+            }
+
+            resetConfirmActive = false;
+            label.textContent = 'Reset Data Demo';
+            localStorage.removeItem(STORAGE_KEY);
+            appState.currentAcademicWeek = 6;
+            appState.selectedWeek = 6;
+            appState.courses = JSON.parse(JSON.stringify(defaultCoursesData));
+            appState.selectedCourseId = 'CSC101_B';
+
+            persistToStorage();
+            populateCourseDropdown();
+            renderAll();
+            showToast('Data Diset Semula', 'Semua rekod telah dikembalikan kepada data simulasi asal.');
+        }
+
+        let toastTimeout;
+        function showToast(title, desc, type = 'success') {
+            const toast = document.getElementById('toast');
+            const iconBox = document.getElementById('toast-icon');
+            document.getElementById('toast-title').textContent = title;
+            document.getElementById('toast-desc').textContent = desc;
+
+            if (type === 'warning') {
+                iconBox.className = 'w-8 h-8 rounded-full bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0';
+                iconBox.innerHTML = '<i class="fa-solid fa-exclamation"></i>';
+            } else {
+                iconBox.className = 'w-8 h-8 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0';
+                iconBox.innerHTML = '<i class="fa-solid fa-check"></i>';
+            }
+
+            toast.classList.remove('hidden');
+            toast.classList.add('toast-enter');
+
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.add('hidden');
+                toast.classList.remove('toast-enter');
+            }, 3200);
+        }
+    </script>
+</body>
+</html>
